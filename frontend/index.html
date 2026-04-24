@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="LLM Cost Optimizer Dashboard — Monitor AI spending, cache performance, and provider routing in real time.">
+  <title>LLM Cost Optimizer — Dashboard</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-logo">
+        <div class="logo-icon">⚡</div>
+        <div><h1>LLM Optimizer</h1><span>Cost Intelligence</span></div>
+      </div>
+      <div class="nav-section">
+        <div class="nav-section-title">Overview</div>
+        <button class="nav-item active" data-page="dashboard"><span class="nav-icon">📊</span> Dashboard</button>
+        <button class="nav-item" data-page="playground"><span class="nav-icon">🧪</span> Playground</button>
+      </div>
+      <div class="nav-section">
+        <div class="nav-section-title">System</div>
+        <button class="nav-item" data-page="history"><span class="nav-icon">📜</span> Request History</button>
+        <button class="nav-item" data-page="settings"><span class="nav-icon">⚙️</span> Settings</button>
+      </div>
+      <div class="sidebar-footer">
+        <div class="status-badge" id="serverStatus"><div class="status-dot"></div> Server Online</div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+
+      <!-- ═══ Dashboard Page ═══ -->
+      <section class="page active" id="page-dashboard">
+        <div class="page-header">
+          <div><h2>Dashboard</h2><p>Real-time cost optimization metrics</p></div>
+          <div class="header-actions">
+            <button class="btn btn-secondary" onclick="refreshDashboard()">🔄 Refresh</button>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card blue">
+            <div class="stat-header"><span>Total Requests</span><div class="stat-icon blue">📡</div></div>
+            <div class="stat-value" id="totalRequests">—</div>
+          </div>
+          <div class="stat-card green">
+            <div class="stat-header"><span>Total Cost</span><div class="stat-icon green">💰</div></div>
+            <div class="stat-value" id="totalCost">—</div>
+          </div>
+          <div class="stat-card amber">
+            <div class="stat-header"><span>Cache Hit Rate</span><div class="stat-icon amber">🎯</div></div>
+            <div class="stat-value" id="cacheHitRate">—</div>
+          </div>
+          <div class="stat-card purple">
+            <div class="stat-header"><span>Tokens Used</span><div class="stat-icon purple">🔢</div></div>
+            <div class="stat-value" id="totalTokens">—</div>
+          </div>
+        </div>
+
+        <div class="content-grid">
+          <div class="card">
+            <div class="card-header"><h3>Model Distribution</h3></div>
+            <div class="chart-bar-container" id="modelDistChart"></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3>Provider Distribution</h3></div>
+            <div class="chart-bar-container" id="providerDistChart"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ Playground Page ═══ -->
+      <section class="page" id="page-playground">
+        <div class="page-header">
+          <div><h2>Playground</h2><p>Test prompts and see optimization in action</p></div>
+        </div>
+        <div class="card">
+          <div class="playground-container">
+            <div>
+              <div class="input-group">
+                <label>Prompt</label>
+                <textarea id="promptInput" placeholder="Type your prompt here..."></textarea>
+              </div>
+              <div class="input-group">
+                <label>Priority</label>
+                <select id="prioritySelect">
+                  <option value="low">🟢 Low — Economy models</option>
+                  <option value="medium" selected>🔵 Medium — Standard models</option>
+                  <option value="high">🟣 High — Premium models</option>
+                </select>
+              </div>
+              <button class="btn btn-primary" id="sendBtn" onclick="sendPrompt()" style="width:100%;justify-content:center;">
+                ⚡ Generate
+              </button>
+            </div>
+            <div>
+              <label style="font-size:13px;font-weight:600;color:var(--text-secondary);margin-bottom:6px;display:block;">Response</label>
+              <div class="response-box" id="responseBox">Your AI response will appear here...</div>
+              <div class="response-meta" id="responseMeta" style="display:none;">
+                <div class="meta-item"><div class="meta-label">Model</div><div class="meta-value" id="metaModel">—</div></div>
+                <div class="meta-item"><div class="meta-label">Cost</div><div class="meta-value" id="metaCost">—</div></div>
+                <div class="meta-item"><div class="meta-label">Latency</div><div class="meta-value" id="metaLatency">—</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ History Page ═══ -->
+      <section class="page" id="page-history">
+        <div class="page-header">
+          <div><h2>Request History</h2><p>Recent requests processed by the optimizer</p></div>
+        </div>
+        <div class="card">
+          <div class="table-container">
+            <table>
+              <thead><tr><th>Time</th><th>Prompt</th><th>Model</th><th>Tokens</th><th>Cost</th><th>Cached</th></tr></thead>
+              <tbody id="historyTable"><tr><td colspan="6"><div class="empty-state"><div class="empty-icon">📭</div><p>No requests yet. Try the Playground!</p></div></td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ Settings Page ═══ -->
+      <section class="page" id="page-settings">
+        <div class="page-header">
+          <div><h2>Settings</h2><p>Configure your optimizer</p></div>
+        </div>
+        <div class="content-grid">
+          <div class="card">
+            <div class="card-header"><h3>API Connection</h3></div>
+            <div class="input-group"><label>Server URL</label><input type="text" id="settingsUrl" value="http://127.0.0.1:3000"></div>
+            <div class="input-group"><label>API Key</label><input type="password" id="settingsKey" value="llmopt_a57285546dd5a9a41cc7ee8ced05c0fa55e64142e5151a38"></div>
+            <button class="btn btn-primary" onclick="saveSettings()" style="margin-top:8px;">💾 Save Settings</button>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3>Active Providers</h3></div>
+            <div class="chart-bar-container" id="providerStatus"></div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

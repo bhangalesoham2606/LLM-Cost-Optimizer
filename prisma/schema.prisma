@@ -1,0 +1,65 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String    @id @default(cuid())
+  apiKey    String    @unique @map("api_key")
+  email     String?   @unique
+  createdAt DateTime  @default(now()) @map("created_at")
+  requests  Request[]
+
+  @@map("users")
+}
+
+model Request {
+  id              String   @id @default(cuid())
+  userId          String   @map("user_id")
+  prompt          String
+  optimizedPrompt String   @map("optimized_prompt")
+  model           String
+  provider        String
+  tokensInput     Int      @map("tokens_input")
+  tokensOutput    Int      @map("tokens_output")
+  tokensTotal     Int      @map("tokens_total")
+  cost            Float
+  estimatedCost   Float    @map("estimated_cost")
+  naiveCost       Float    @default(0) @map("naive_cost")
+  savings         Float    @default(0)
+  cached          Boolean  @default(false)
+  cacheType       String?  @map("cache_type")   // 'exact' | 'semantic' | null
+  priority        String   @default("medium")
+  latencyMs       Int      @map("latency_ms")
+  createdAt       DateTime @default(now()) @map("created_at")
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([createdAt])
+  @@index([model])
+  @@map("requests")
+}
+
+/// Semantic cache entries — stores prompt embeddings for similarity search.
+/// Embeddings are stored as JSON-serialized float arrays (compatible with any Postgres instance).
+model SemanticCache {
+  id          String   @id @default(cuid())
+  promptHash  String   @unique @map("prompt_hash")  // SHA-256 of the prompt (dedup guard)
+  prompt      String
+  embedding   String   @db.Text @map("embedding")   // JSON: number[] (e.g. 1536 dims)
+  response    String   @db.Text
+  model       String
+  tokensTotal Int      @map("tokens_total")
+  hitCount    Int      @default(0) @map("hit_count") // Track how many times this was retrieved
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("semantic_cache")
+}
