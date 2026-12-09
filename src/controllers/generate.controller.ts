@@ -19,7 +19,7 @@ const generateSchema = z.object({
     .min(1, 'Prompt cannot be empty')
     .max(32_000, 'Prompt exceeds maximum length of 32,000 characters'),
   priority: z.enum(['low', 'medium', 'high']).default('medium'),
-  userId: z.string().min(1, 'userId is required'),
+  userId: z.string().optional(),
   debug: z.boolean().optional().default(false),
 });
 
@@ -42,7 +42,15 @@ export async function generateController(
     return;
   }
 
-  const { prompt, priority, userId, debug } = parsed.data as GenerateBody;
+  const { prompt, priority, debug } = parsed.data as GenerateBody;
+  
+  // Use the securely authenticated user ID (UUID from DB)
+  const userId = request.authenticatedUser?.id;
+
+  if (!userId) {
+    reply.code(401).send({ error: 'UNAUTHORIZED', message: 'User context missing' });
+    return;
+  }
 
   try {
     const result = await optimizerService.process({ prompt, priority, userId, debug });

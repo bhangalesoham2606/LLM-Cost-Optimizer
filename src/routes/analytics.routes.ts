@@ -4,7 +4,7 @@
  * Registers GET /analytics and GET /analytics/top-users with auth.
  */
 import type { FastifyInstance } from 'fastify';
-import { analyticsController, topUsersController } from '../controllers/analytics.controller';
+import { analyticsController, topUsersController, historyController } from '../controllers/analytics.controller';
 import { authMiddleware } from '../middleware/auth.middleware';
 
 export async function analyticsRoutes(app: FastifyInstance): Promise<void> {
@@ -49,8 +49,8 @@ export async function analyticsRoutes(app: FastifyInstance): Promise<void> {
               cachedRequests: { type: 'number' },
               cacheHitRate: { type: 'number' },
               totalTokensUsed: { type: 'number' },
-              modelDistribution: { type: 'object' },
-              providerDistribution: { type: 'object' },
+              modelDistribution: { type: 'object', additionalProperties: true },
+              providerDistribution: { type: 'object', additionalProperties: true },
               estimatedSavings: { type: 'number' },
             },
           },
@@ -67,5 +67,14 @@ export async function analyticsRoutes(app: FastifyInstance): Promise<void> {
       preHandler: [authMiddleware],
     },
     topUsersController,
+  );
+
+  // GET /analytics/history — recent requests for the user
+  app.get(
+    '/analytics/history',
+    {
+      preHandler: [authMiddleware],
+    },
+    historyController,
   );
 }
