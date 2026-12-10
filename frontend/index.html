@@ -2,291 +2,959 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>LLM Cost Optimizer — Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LLM Cost Optimizer — AI Infrastructure Control Plane</title>
   <link rel="stylesheet" href="styles.css" />
+  <script src="vendor/lucide.min.js"></script>
+  <script src="vendor/chart.umd.min.js"></script>
 </head>
 <body>
-
-  <div class="app-container">
-    <!-- Sidebar -->
-    <nav class="sidebar">
-      <div class="sidebar-logo">
-        <div class="logo-icon">⚡</div>
-        <div>
-          <h1>Optimizer</h1>
-          <span>Cost Intelligence</span>
+  <div class="app-shell">
+    <!-- Collapsible Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-mark">
+          <div class="brand-badge">
+            <i data-lucide="cpu" style="width:15px;height:15px;"></i>
+          </div>
+          <div class="brand-text">
+            <span class="brand-name">LLM Cost Optimizer</span>
+            <span class="brand-sub">AI Infrastructure</span>
+          </div>
         </div>
+        <button class="sidebar-toggle-btn" id="sidebarToggleBtn" title="Toggle sidebar" aria-label="Toggle sidebar">
+          <i data-lucide="panel-left-close" style="width:14px;height:14px;"></i>
+        </button>
       </div>
 
-      <div class="nav-section">
-        <div class="nav-section-title">Overview</div>
-        <button class="nav-item active" onclick="switchPage('dashboard')">📊 Dashboard</button>
-        <button class="nav-item" onclick="switchPage('playground')">🧪 Playground</button>
-      </div>
+      <nav class="sidebar-nav" aria-label="Primary Navigation">
+        <div class="nav-group">
+          <div class="nav-group-label">Workspace</div>
+          <button class="nav-item active" data-page="overview" data-tooltip="Overview">
+            <i data-lucide="layout-dashboard"></i>
+            <span class="nav-label">Overview</span>
+          </button>
+          <button class="nav-item" data-page="playground" data-tooltip="Playground">
+            <i data-lucide="terminal"></i>
+            <span class="nav-label">Playground</span>
+          </button>
+        </div>
 
-      <div class="nav-section">
-        <div class="nav-section-title">System</div>
-        <button class="nav-item" onclick="switchPage('history')">📜 Request History</button>
-        <button class="nav-item" onclick="switchPage('settings')">⚙️ Settings</button>
-      </div>
-      
-      <div class="nav-section" style="margin-top:auto;">
-        <button class="nav-item">📚 Documentation</button>
-      </div>
+        <div class="nav-group">
+          <div class="nav-group-label">Observability</div>
+          <button class="nav-item" data-page="explorer" data-tooltip="Request Explorer">
+            <i data-lucide="list-filter"></i>
+            <span class="nav-label">Request Explorer</span>
+          </button>
+          <button class="nav-item" data-page="analytics" data-tooltip="Analytics">
+            <i data-lucide="bar-chart-2"></i>
+            <span class="nav-label">Analytics</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">Optimization</div>
+          <button class="nav-item" data-page="routing" data-tooltip="Model Routing">
+            <i data-lucide="git-branch"></i>
+            <span class="nav-label">Model Routing</span>
+          </button>
+          <button class="nav-item" data-page="cache" data-tooltip="Cache Management">
+            <i data-lucide="database"></i>
+            <span class="nav-label">Cache Management</span>
+          </button>
+          <button class="nav-item" data-page="optimizer" data-tooltip="Prompt Optimizer">
+            <i data-lucide="sliders-horizontal"></i>
+            <span class="nav-label">Prompt Optimizer</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">Infrastructure</div>
+          <button class="nav-item" data-page="providers" data-tooltip="Providers">
+            <i data-lucide="server"></i>
+            <span class="nav-label">Providers</span>
+          </button>
+          <button class="nav-item" data-page="keys" data-tooltip="API Keys">
+            <i data-lucide="key-round"></i>
+            <span class="nav-label">API Keys</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">Cost Management</div>
+          <button class="nav-item" data-page="budgets" data-tooltip="Budgets">
+            <i data-lucide="shield-alert"></i>
+            <span class="nav-label">Budgets</span>
+          </button>
+          <button class="nav-item" data-page="reports" data-tooltip="Usage Reports">
+            <i data-lucide="file-spreadsheet"></i>
+            <span class="nav-label">Usage Reports</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">System</div>
+          <button class="nav-item" data-page="settings" data-tooltip="Settings">
+            <i data-lucide="settings"></i>
+            <span class="nav-label">Settings</span>
+          </button>
+          <button class="nav-item" data-page="docs" data-tooltip="Documentation">
+            <i data-lucide="book-open"></i>
+            <span class="nav-label">Documentation</span>
+          </button>
+        </div>
+      </nav>
 
       <div class="sidebar-footer">
-        <div class="server-widget">
-          <div class="server-header">
-            <div class="status-dot"></div>
-            <span id="serverStatusText">Server Online</span>
-          </div>
-          <div class="server-graph">
-            <!-- Simulated health graph -->
-            <div style="height: 60%"></div><div style="height: 80%"></div><div style="height: 40%"></div>
-            <div style="height: 100%"></div><div style="height: 50%"></div><div style="height: 70%"></div>
-            <div style="height: 90%"></div><div style="height: 100%"></div><div style="height: 80%"></div>
-          </div>
+        <div class="status-pill" id="sidebarStatusPill" title="Infrastructure status">
+          <span class="status-indicator" id="sidebarStatusDot"></span>
+          <span class="sidebar-meta-text" id="sidebarStatusText">Checking health...</span>
         </div>
+        <button class="account-pill" id="accountMenuBtn" data-page="settings" title="Account & API settings">
+          <span class="avatar-mono" id="accountAvatar">U</span>
+          <span class="sidebar-meta-text" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+            <span id="accountEmail" style="display:block;color:var(--text-primary);font-size:12px;font-weight:500;">Loading...</span>
+            <span id="accountRole" style="display:block;color:var(--text-muted);font-size:11px;">developer</span>
+          </span>
+        </button>
       </div>
-    </nav>
+    </aside>
 
-    <!-- Main Content -->
-    <main class="main-content">
-      
-      <!-- Top Bar -->
-      <header class="top-bar">
-        <div class="page-title">
-          <h2 id="pageTitleText">Dashboard</h2>
-          <p id="pageSubtitleText">Real-time cost optimization metrics & insights</p>
+    <!-- Main Content Shell -->
+    <div class="main-wrapper">
+      <header class="global-header">
+        <div class="header-left">
+          <div class="breadcrumbs">
+            <button class="btn btn-sm mobile-menu-btn" id="mobileMenuBtn" aria-label="Open menu">
+              <i data-lucide="menu"></i>
+            </button>
+            <span>Platform</span>
+            <span>/</span>
+            <span id="breadcrumbSection">Workspace</span>
+            <span>/</span>
+            <span id="breadcrumbPage" style="color:var(--text-primary);">Overview</span>
+          </div>
+          <h1 class="page-title" id="headerTitle">Overview</h1>
+          <p class="page-description" id="headerDescription">Control plane for AI infrastructure spending, caching, and routing telemetry.</p>
         </div>
-        <div class="top-actions">
-          <button class="btn" onclick="toggleTheme()">☀️ Theme</button>
-          <button class="btn btn-primary" onclick="initDashboard()">🔄 Refresh</button>
+
+        <div class="header-actions" id="headerActions">
+          <select class="select input-inline" id="globalDateRange" aria-label="Date range">
+            <option value="1">Last 24 hours</option>
+            <option value="7">Last 7 days</option>
+            <option value="30" selected>Last 30 days</option>
+            <option value="90">Last 90 days</option>
+            <option value="custom">Custom range</option>
+          </select>
+          <input type="date" class="input input-inline" id="globalStartDate" style="display:none;" aria-label="Start date" />
+          <input type="date" class="input input-inline" id="globalEndDate" style="display:none;" aria-label="End date" />
+          <button class="btn" id="globalRefreshBtn">
+            <i data-lucide="refresh-cw"></i>
+            <span>Refresh</span>
+          </button>
+          <a class="btn" href="/docs" target="_blank" rel="noopener">
+            <i data-lucide="external-link"></i>
+            <span>OpenAPI</span>
+          </a>
         </div>
       </header>
 
-      <!-- Dashboard Page -->
-      <section id="dashboard" class="page active">
-        <div class="dashboard-layout">
-          
-          <div class="main-column">
-            <!-- Metric Cards -->
-            <div class="stats-grid">
-              
-              <div class="metric-card card-blue">
-                <div class="metric-header">
-                  <span class="metric-title"><div class="metric-icon">📡</div> Total Requests</span>
-                  <span class="metric-menu">•••</span>
-                </div>
-                <div class="metric-body">
-                  <div>
-                    <div class="metric-value" id="statRequests">0</div>
-                    <div class="metric-comparison"><span class="trend-up" id="statRequestsTrend">↑ 0%</span> vs yesterday</div>
-                  </div>
-                  <div class="metric-sparkline" id="sparkRequests"></div>
+      <main class="content-area">
+        <!-- Auth Notice Banner -->
+        <div class="banner-notice" id="globalAuthBanner" style="display:none;">
+          <span id="globalAuthMessage">Authentication required. Configure a valid API key in Settings.</span>
+          <button class="btn btn-sm btn-primary" data-jump="settings">Configure Key</button>
+        </div>
+
+        <!-- 1. OVERVIEW -->
+        <section class="page-section active" id="page-overview">
+          <div class="grid-6" id="overviewMetricsGrid">
+            <div class="metric-card">
+              <div class="metric-top"><span>Total API Spend</span><span title="Actual USD billed across all provider calls"><i data-lucide="info" style="width:13px;height:13px;"></i></span></div>
+              <div class="metric-value" id="ovSpend">$0.0000</div>
+              <div class="metric-footer"><span>vs prev period</span><span class="delta-badge" id="ovSpendDelta">0%</span></div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-top"><span>Estimated Savings</span><span title="Savings vs naive GPT-4o baseline without double-counting"><i data-lucide="info" style="width:13px;height:13px;"></i></span></div>
+              <div class="metric-value" id="ovSavings">$0.0000</div>
+              <div class="metric-footer"><span>vs prev period</span><span class="delta-badge" id="ovSavingsDelta">0%</span></div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-top"><span>Total Requests</span><span title="Total requests recorded in selected period"><i data-lucide="info" style="width:13px;height:13px;"></i></span></div>
+              <div class="metric-value" id="ovRequests">0</div>
+              <div class="metric-footer"><span>vs prev period</span><span class="delta-badge" id="ovRequestsDelta">0%</span></div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-top"><span>Cache Hit Rate</span><span title="Combined exact Redis + semantic similarity hits"><i data-lucide="info" style="width:13px;height:13px;"></i></span></div>
+              <div class="metric-value" id="ovCacheRate">0.0%</div>
+              <div class="metric-footer"><span>vs prev period</span><span class="delta-badge" id="ovCacheDelta">0%</span></div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-top"><span>Total Tokens</span><span title="Combined input + output tokens processed"><i data-lucide="info" style="width:13px;height:13px;"></i></span></div>
+              <div class="metric-value" id="ovTokens">0</div>
+              <div class="metric-footer"><span>vs prev period</span><span class="delta-badge" id="ovTokensDelta">0%</span></div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-top"><span>Average Latency</span><span title="Mean end-to-end middleware latency"><i data-lucide="info" style="width:13px;height:13px;"></i></span></div>
+              <div class="metric-value" id="ovLatency">0 ms</div>
+              <div class="metric-footer"><span>vs prev period</span><span class="delta-badge" id="ovLatencyDelta">0%</span></div>
+            </div>
+          </div>
+
+          <div class="grid-2-1">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-heading">Cost Performance Over Time</div>
+                  <div class="card-subtitle">Actual expenditure vs unoptimized baseline and net savings</div>
                 </div>
               </div>
-
-              <div class="metric-card card-green">
-                <div class="metric-header">
-                  <span class="metric-title"><div class="metric-icon">💰</div> Total Savings</span>
-                  <span class="metric-menu">•••</span>
-                </div>
-                <div class="metric-body">
-                  <div>
-                    <div class="metric-value" id="statCost">$0.00</div>
-                    <div class="metric-comparison"><span class="trend-down" id="statCostTrend">↓ 0%</span> avg reduction</div>
-                  </div>
-                  <div class="metric-sparkline" id="sparkCost"></div>
-                </div>
+              <div class="chart-box">
+                <canvas id="ovCostChart"></canvas>
               </div>
-
-              <div class="metric-card card-orange">
-                <div class="metric-header">
-                  <span class="metric-title"><div class="metric-icon">🎯</div> Cache Hit Rate</span>
-                  <span class="metric-menu">•••</span>
-                </div>
-                <div class="metric-body">
-                  <div>
-                    <div class="metric-value" id="statCache">0.0%</div>
-                    <div class="metric-comparison"><span class="trend-up" id="statCacheTrend">↑ 0%</span> efficiency</div>
-                  </div>
-                  <div class="metric-sparkline" id="sparkCache"></div>
-                </div>
+              <div id="ovCostEmpty" class="empty-state" style="display:none;margin-top:12px;">
+                <h4>No expenditure data in range</h4>
+                <p>Send a request from Playground or an API client to populate daily cost telemetry.</p>
               </div>
-
-              <div class="metric-card card-purple">
-                <div class="metric-header">
-                  <span class="metric-title"><div class="metric-icon">🔢</div> Tokens Optimized</span>
-                  <span class="metric-menu">•••</span>
-                </div>
-                <div class="metric-body">
-                  <div>
-                    <div class="metric-value" id="statTokens">0</div>
-                    <div class="metric-comparison"><span class="trend-down" id="statTokensTrend">↓ 0%</span> vs naive</div>
-                  </div>
-                  <div class="metric-sparkline" id="sparkTokens"></div>
-                </div>
-              </div>
-
             </div>
 
-            <!-- Cost Over Time Chart -->
-            <div class="panel">
-              <div class="panel-header">
-                <h3>Cost Optimization Over Time</h3>
-                <div class="panel-filter">
-                  <select onchange="initDashboard(this.value)">
-                    <option value="7">Last 7 Days</option>
-                    <option value="30" selected>Last 30 Days</option>
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-heading">Savings Breakdown</div>
+                  <div class="card-subtitle">Non-overlapping attribution by optimization layer</div>
+                </div>
+              </div>
+              <div id="ovSavingsBreakdown"></div>
+
+              <div style="margin-top:20px;padding-top:14px;border-top:1px solid var(--border-primary);">
+                <div class="card-heading" style="margin-bottom:10px;">System Health</div>
+                <div id="ovSystemHealth"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-heading">Provider Distribution</div>
+                  <div class="card-subtitle">Requests, token usage, cost, latency, and success rate</div>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Provider</th><th>Requests</th><th>Tokens</th><th>Cost</th><th>Avg Latency</th><th>Success</th></tr>
+                  </thead>
+                  <tbody id="ovProviderTable"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-heading">Model Performance</div>
+                  <div class="card-subtitle">Comparison across routed models</div>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Model</th><th>Requests</th><th>In / Out</th><th>Avg Latency</th><th>Total Spend</th><th>$/Req</th></tr>
+                  </thead>
+                  <tbody id="ovModelTable"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-heading">Recent Requests</div>
+                <div class="card-subtitle">Click any row to inspect routing decisions, tokens, and cost breakdown</div>
+              </div>
+              <button class="btn btn-sm" data-jump="explorer">View All in Explorer</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Request ID</th><th>Timestamp</th><th>Model</th><th>Provider</th>
+                    <th>Tokens</th><th>Cost</th><th>Latency</th><th>Cache</th><th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="ovRecentTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. PLAYGROUND -->
+        <section class="page-section" id="page-playground">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-heading">Input Configuration</div>
+                  <div class="card-subtitle">All executions route through the live optimizer gateway</div>
+                </div>
+                <div style="display:flex;gap:6px;">
+                  <button class="btn btn-sm" id="pgCopyPromptBtn"><i data-lucide="copy"></i> Copy</button>
+                  <button class="btn btn-sm" id="pgClearBtn"><i data-lucide="trash-2"></i> Clear</button>
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label" for="pgSystemPrompt">System Prompt (Optional)</label>
+                <textarea class="textarea mono" id="pgSystemPrompt" rows="3" style="min-height:70px;" placeholder="You are a concise, precise engineering assistant."></textarea>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label" for="pgUserPrompt">User Prompt</label>
+                <textarea class="textarea mono" id="pgUserPrompt" rows="7" placeholder="Enter your prompt to test routing, caching, and cost calculation..."></textarea>
+              </div>
+
+              <div class="grid-2" style="margin-bottom:0;">
+                <div class="field-group">
+                  <label class="field-label" for="pgProvider">Provider Preference</label>
+                  <select class="select" id="pgProvider">
+                    <option value="">Auto (Router Decides)</option>
+                    <option value="openrouter">OpenRouter</option>
+                    <option value="groq">Groq</option>
+                    <option value="openai">OpenAI</option>
+                    <option value="claude">Anthropic Claude</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label class="field-label" for="pgModel">Model Selection</label>
+                  <select class="select" id="pgModel">
+                    <option value="">Auto-Select by Strategy</option>
                   </select>
                 </div>
               </div>
-              <div class="main-chart" id="mainCostChart">
-                <!-- Bars injected via JS -->
+
+              <div class="grid-3" style="margin-bottom:0;">
+                <div class="field-group">
+                  <label class="field-label" for="pgStrategy">Routing Strategy</label>
+                  <select class="select" id="pgStrategy">
+                    <option value="balanced">Balanced</option>
+                    <option value="lowest_cost">Lowest Cost</option>
+                    <option value="lowest_latency">Lowest Latency</option>
+                    <option value="quality">Quality Priority</option>
+                    <option value="preferred">User Preferred</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label class="field-label" for="pgTemperature">Temperature (<span id="pgTempVal" class="mono">0.7</span>)</label>
+                  <input type="range" id="pgTemperature" min="0" max="2" step="0.1" value="0.7" style="width:100%;margin-top:8px;" />
+                </div>
+                <div class="field-group">
+                  <label class="field-label" for="pgMaxTokens">Max Output Tokens</label>
+                  <input type="number" class="input mono" id="pgMaxTokens" min="1" max="16384" value="1024" />
+                </div>
               </div>
+
+              <div class="toggle-row">
+                <div>
+                  <div style="font-size:13px;font-weight:500;">Prompt Optimization</div>
+                  <div style="font-size:11.5px;color:var(--text-muted);">Strip filler and normalize whitespace before routing</div>
+                </div>
+                <label class="switch"><input type="checkbox" id="pgOptimizeToggle" checked /><span class="slider"></span></label>
+              </div>
+
+              <div class="toggle-row">
+                <div>
+                  <div style="font-size:13px;font-weight:500;">Bypass Cache</div>
+                  <div style="font-size:11.5px;color:var(--text-muted);">Force fresh upstream provider execution</div>
+                </div>
+                <label class="switch"><input type="checkbox" id="pgBypassCache" /><span class="slider"></span></label>
+              </div>
+
+              <button class="btn btn-primary" id="pgSendBtn" style="width:100%;height:38px;margin-top:6px;">
+                <i data-lucide="send"></i>
+                <span>Send Request</span>
+              </button>
+              <div id="pgStatusMsg" style="margin-top:10px;font-size:12px;color:var(--text-secondary);"></div>
             </div>
 
-            <!-- Distribution Charts -->
-            <div class="grid-2">
-              <div class="panel">
-                <div class="panel-header">
-                  <h3>Model Distribution</h3>
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-heading">Response Inspector</div>
+                  <div class="card-subtitle">Live output, routing explanation, and token economics</div>
                 </div>
-                <div id="modelDistChart">Loading...</div>
+                <button class="btn btn-sm" id="pgCopyResponseBtn"><i data-lucide="copy"></i> Copy Response</button>
               </div>
-              <div class="panel">
-                <div class="panel-header">
-                  <h3>Provider Routing</h3>
-                </div>
-                <div id="providerDistChart">Loading...</div>
+
+              <div class="response-viewer" id="pgResponseBox">Submit a prompt to inspect the live response and routing telemetry.</div>
+
+              <div class="kv-grid" style="margin-top:14px;">
+                <div class="kv-box"><div class="kv-label">Provider</div><div class="kv-val" id="pgOutProvider">-</div></div>
+                <div class="kv-box"><div class="kv-label">Model</div><div class="kv-val" id="pgOutModel">-</div></div>
+                <div class="kv-box"><div class="kv-label">Cache Status</div><div class="kv-val" id="pgOutCache">-</div></div>
+                <div class="kv-box"><div class="kv-label">Tokens (In / Out / Total)</div><div class="kv-val" id="pgOutTokens">-</div></div>
+                <div class="kv-box"><div class="kv-label">Actual / Est Cost</div><div class="kv-val" id="pgOutCost">-</div></div>
+                <div class="kv-box"><div class="kv-label">Latency / Savings</div><div class="kv-val" id="pgOutLatency">-</div></div>
+              </div>
+
+              <div class="card-elevated" style="margin-top:14px;">
+                <div class="kv-label">Routing Decision & Explanation</div>
+                <div id="pgRoutingExplain" style="font-size:12.5px;color:var(--text-secondary);margin-top:4px;">No execution yet.</div>
+                <div id="pgOptimizationSummary" style="font-size:12px;color:var(--text-muted);margin-top:8px;"></div>
+              </div>
+
+              <div style="margin-top:14px;">
+                <div class="kv-label" style="margin-bottom:6px;">Session Request History</div>
+                <div id="pgSessionHistory" style="font-size:12px;color:var(--text-muted);">No requests sent in this session.</div>
               </div>
             </div>
-
           </div>
+        </section>
 
-          <!-- Right Column: Insights -->
-          <div class="insights-panel">
-            <div class="panel" style="height: 100%;">
-              <div class="panel-header">
-                <h3>System Insights</h3>
-              </div>
-              
-              <div class="insight-card">
-                <div class="insight-icon">✨</div>
-                <div class="insight-content">
-                  <h4>Caching Performance</h4>
-                  <p id="insightCacheText">Analyzing cache hit rate...</p>
-                  <span class="insight-badge badge-excellent" id="insightCacheBadge">Good</span>
-                </div>
-              </div>
+        <!-- 3. REQUEST EXPLORER -->
+        <section class="page-section" id="page-explorer">
+          <div class="card">
+            <div class="filter-bar">
+              <input type="text" class="input" id="expSearch" placeholder="Search ID, prompt, model..." style="min-width:220px;" />
+              <select class="select" id="expProvider">
+                <option value="">All Providers</option>
+                <option value="openrouter">OpenRouter</option>
+                <option value="groq">Groq</option>
+                <option value="openai">OpenAI</option>
+                <option value="claude">Claude</option>
+              </select>
+              <select class="select" id="expStatus">
+                <option value="">All Statuses</option>
+                <option value="success">Success</option>
+                <option value="error">Error</option>
+                <option value="blocked">Budget Blocked</option>
+              </select>
+              <select class="select" id="expCacheFilter">
+                <option value="">All Cache States</option>
+                <option value="hit">Cache Hit</option>
+                <option value="miss">Cache Miss</option>
+                <option value="exact">Exact Cache</option>
+                <option value="semantic">Semantic Cache</option>
+              </select>
+              <input type="number" step="0.0001" min="0" class="input mono" id="expMinCost" placeholder="Min $" style="width:100px;" />
+              <input type="number" step="0.0001" min="0" class="input mono" id="expMaxCost" placeholder="Max $" style="width:100px;" />
+              <button class="btn" id="expApplyBtn">Apply</button>
+              <button class="btn" id="expClearBtn">Clear</button>
+              <button class="btn btn-primary" id="expExportBtn"><i data-lucide="download"></i> Export CSV</button>
+            </div>
 
-              <div class="insight-card">
-                <div class="insight-icon">🛡️</div>
-                <div class="insight-content">
-                  <h4>Failover Health</h4>
-                  <p>Dynamic fallback to Groq is active and monitoring provider latency.</p>
-                  <span class="insight-badge badge-excellent">Optimal</span>
-                </div>
-              </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Request ID</th>
+                    <th class="sortable" data-sort="createdAt">Timestamp</th>
+                    <th>Provider</th>
+                    <th>Model</th>
+                    <th>In / Out</th>
+                    <th class="sortable" data-sort="cost">Cost</th>
+                    <th class="sortable" data-sort="latencyMs">Latency</th>
+                    <th>Cache</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="expTableBody"></tbody>
+              </table>
+            </div>
 
-              <div class="insight-card">
-                <div class="insight-icon">💸</div>
-                <div class="insight-content">
-                  <h4>Cost Efficiency</h4>
-                  <p id="insightCostText">Analyzing token savings vs naive generation.</p>
-                  <span class="insight-badge badge-excellent" id="insightCostBadge">Excellent</span>
-                </div>
+            <div class="pagination-bar">
+              <span id="expPageInfo">Showing 0 results</span>
+              <div style="display:flex;gap:6px;">
+                <button class="btn btn-sm" id="expPrevBtn">Previous</button>
+                <button class="btn btn-sm" id="expNextBtn">Next</button>
               </div>
-
             </div>
           </div>
-          
-        </div>
-      </section>
+        </section>
 
-      <!-- Playground Page -->
-      <section id="playground" class="page">
-        <div class="playground-grid">
-          <div class="panel">
-            <div class="panel-header"><h3>Prompt Builder</h3></div>
-            <label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:8px;">Prompt</label>
-            <textarea id="pgPrompt" rows="8" placeholder="Type your prompt here... e.g. What is quantum computing?"></textarea>
-            
-            <label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:8px;">Priority / SLA</label>
-            <select id="pgPriority">
-              <option value="low">Low — Background tasks (Economy)</option>
-              <option value="medium" selected>Medium — Standard models</option>
-              <option value="high">High — Premium capable models</option>
+        <!-- 4. ANALYTICS -->
+        <section class="page-section" id="page-analytics">
+          <div class="filter-bar">
+            <select class="select" id="anProviderFilter">
+              <option value="">All Providers</option>
+              <option value="openrouter">OpenRouter</option>
+              <option value="groq">Groq</option>
+              <option value="openai">OpenAI</option>
+              <option value="claude">Claude</option>
             </select>
-
-            <button class="btn btn-primary" style="width:100%;justify-content:center;padding:12px;" onclick="runPlayground()">
-              ⚡ Generate Optimized
-            </button>
-            <div id="pgStatus" style="margin-top:12px;font-size:13px;color:var(--text-secondary);text-align:center;"></div>
+            <input type="text" class="input mono" id="anModelFilter" placeholder="Filter by model ID..." />
+            <button class="btn" id="anApplyBtn">Apply Filters</button>
+            <button class="btn btn-primary" id="anExportBtn"><i data-lucide="download"></i> Export CSV</button>
           </div>
 
-          <div class="panel">
-            <div class="panel-header"><h3>Response Output</h3></div>
-            <div class="response-box" id="pgResponse">Your AI response will appear here...</div>
-            
-            <div class="meta-grid">
-              <div class="meta-box"><span>Model Routed</span><strong id="pgModel">—</strong></div>
-              <div class="meta-box"><span>Cost</span><strong id="pgCost">—</strong></div>
-              <div class="meta-box"><span>Latency</span><strong id="pgLatency">—</strong></div>
+          <div class="grid-4">
+            <div class="metric-card"><div class="metric-top"><span>Period Spend</span></div><div class="metric-value" id="anSpend">$0.0000</div><div class="metric-footer"><span>Naive Baseline</span><span class="mono" id="anNaive">$0.0000</span></div></div>
+            <div class="metric-card"><div class="metric-top"><span>Net Savings</span></div><div class="metric-value" id="anSavings">$0.0000</div><div class="metric-footer"><span>Savings Rate</span><span class="mono" id="anSavingsPct">0%</span></div></div>
+            <div class="metric-card"><div class="metric-top"><span>Error Rate</span></div><div class="metric-value" id="anErrorRate">0%</div><div class="metric-footer"><span>Failed / Blocked</span><span class="mono" id="anErrors">0</span></div></div>
+            <div class="metric-card"><div class="metric-top"><span>Avg Latency</span></div><div class="metric-value" id="anLatency">0 ms</div><div class="metric-footer"><span>Total Requests</span><span class="mono" id="anRequests">0</span></div></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header"><div class="card-heading">Spending & Savings Over Time</div></div>
+              <div class="chart-box-sm"><canvas id="anSpendChart"></canvas></div>
+            </div>
+            <div class="card">
+              <div class="card-header"><div class="card-heading">Token Consumption & Request Volume</div></div>
+              <div class="chart-box-sm"><canvas id="anTokensChart"></canvas></div>
             </div>
           </div>
-        </div>
-      </section>
 
-      <!-- Request History Page -->
-      <section id="history" class="page">
-        <div class="panel" style="overflow-x: auto;">
-          <table id="historyTable">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Model</th>
-                <th>Cache</th>
-                <th>Tokens</th>
-                <th>Cost</th>
-                <th>Latency</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr><td colspan="6" style="text-align:center;">Loading history...</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- Settings Page -->
-      <section id="settings" class="page">
-        <div class="grid-2">
-          <div class="panel">
-            <div class="panel-header"><h3>Connection Details</h3></div>
-            <label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:8px;">API Server URL</label>
-            <input type="text" id="settingsUrl" placeholder="http://127.0.0.1:3000" />
-            
-            <label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:8px;">API Key</label>
-            <input type="password" id="settingsKey" placeholder="llmopt_..." />
-
-            <button class="btn btn-primary" onclick="saveSettings()">Save Configuration</button>
-          </div>
-
-          <div class="panel">
-            <div class="panel-header"><h3>Active Providers</h3></div>
-            <div id="providerStatus">
-              <!-- Rendered via JS -->
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header"><div class="card-heading">Provider-Level Spending</div></div>
+              <div class="chart-box-sm"><canvas id="anProviderChart"></canvas></div>
+            </div>
+            <div class="card">
+              <div class="card-header"><div class="card-heading">Model-Level Spending</div></div>
+              <div class="chart-box-sm"><canvas id="anModelChart"></canvas></div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-    </main>
+        <!-- 5. MODEL ROUTING -->
+        <section class="page-section" id="page-routing">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-heading">Active Routing Strategy</div>
+                  <div class="card-subtitle">Controls default model selection across all gateway calls</div>
+                </div>
+                <button class="btn btn-sm btn-primary" id="rtSaveStrategyBtn">Save Strategy</button>
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="rtStrategySelect">Default Routing Strategy</label>
+                <select class="select" id="rtStrategySelect">
+                  <option value="balanced">Balanced — Quality-to-cost ratio across healthy providers</option>
+                  <option value="lowest_cost">Lowest Cost — Minimize token expenditure first</option>
+                  <option value="lowest_latency">Lowest Latency — Fastest measured provider response</option>
+                  <option value="quality">Quality Priority — Highest capability tier & score</option>
+                  <option value="preferred">User Preferred — Strictly honor requested provider/model</option>
+                </select>
+              </div>
+              <div id="rtStrategyMsg" style="font-size:12px;color:var(--text-secondary);"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-heading">Circuit Breakers & Failover State</div>
+                  <div class="card-subtitle">3 consecutive upstream failures trigger a 60s provider cooldown</div>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Provider</th><th>State</th><th>Failures</th><th>Avg Latency</th><th>Action</th></tr></thead>
+                  <tbody id="rtCircuitTable"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-heading">Model Capability & Pricing Matrix</div>
+                <div class="card-subtitle">Live selection pool evaluated by context window, code support, and provider health</div>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Model</th><th>Provider</th><th>Tier</th><th>Max Tokens</th><th>Code</th><th>Reasoning</th><th>Input / 1K</th><th>Output / 1K</th><th>Status</th></tr>
+                </thead>
+                <tbody id="rtModelsTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. CACHE MANAGEMENT -->
+        <section class="page-section" id="page-cache">
+          <div class="grid-6" style="grid-template-columns:repeat(5, minmax(0, 1fr));">
+            <div class="metric-card"><div class="metric-top"><span>Total Entries</span></div><div class="metric-value" id="cmEntries">0</div><div class="metric-footer"><span>Exact / Semantic</span><span class="mono" id="cmSplit">0 / 0</span></div></div>
+            <div class="metric-card"><div class="metric-top"><span>Exact Hits</span></div><div class="metric-value" id="cmExactHits">0</div><div class="metric-footer"><span>Redis store</span></div></div>
+            <div class="metric-card"><div class="metric-top"><span>Semantic Hits</span></div><div class="metric-value" id="cmSemanticHits">0</div><div class="metric-footer"><span>Embedding match</span></div></div>
+            <div class="metric-card"><div class="metric-top"><span>Cache Misses</span></div><div class="metric-value" id="cmMisses">0</div><div class="metric-footer"><span>Hit Rate</span><span class="mono" id="cmHitRate">0%</span></div></div>
+            <div class="metric-card"><div class="metric-top"><span>Cache Savings</span></div><div class="metric-value" id="cmSavings">$0.0000</div><div class="metric-footer"><span>Redis Memory</span><span class="mono" id="cmMemory">0 B</span></div></div>
+          </div>
+
+          <div class="grid-2-1">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-heading">Cache Inspector</div>
+                  <div class="card-subtitle">User-isolated exact Redis keys and semantic embeddings</div>
+                </div>
+                <div style="display:flex;gap:8px;">
+                  <input type="text" class="input input-inline" id="cmSearchInput" placeholder="Filter prompt or model..." />
+                  <button class="btn btn-sm btn-danger" id="cmClearAllBtn"><i data-lucide="trash-2"></i> Clear Cache</button>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>ID</th><th>Prompt Preview</th><th>Type</th><th>Model</th><th>Hits</th><th>Expires</th><th>Action</th></tr></thead>
+                  <tbody id="cmTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-heading">Cache Controls</div>
+                  <div class="card-subtitle">Persisted runtime configuration</div>
+                </div>
+              </div>
+              <div class="toggle-row">
+                <div><div style="font-size:13px;font-weight:500;">Exact Redis Cache</div></div>
+                <label class="switch"><input type="checkbox" id="cmExactToggle" /><span class="slider"></span></label>
+              </div>
+              <div class="toggle-row">
+                <div><div style="font-size:13px;font-weight:500;">Semantic Cache</div></div>
+                <label class="switch"><input type="checkbox" id="cmSemanticToggle" /><span class="slider"></span></label>
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="cmExactTtl">Exact Cache TTL (seconds)</label>
+                <input type="number" class="input mono" id="cmExactTtl" min="10" max="604800" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="cmSemanticTtl">Semantic Cache TTL (seconds)</label>
+                <input type="number" class="input mono" id="cmSemanticTtl" min="60" max="2592000" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="cmThreshold">Similarity Threshold (<span id="cmThresholdVal" class="mono">0.85</span>)</label>
+                <input type="range" id="cmThreshold" min="0.50" max="0.99" step="0.01" value="0.85" style="width:100%;" />
+              </div>
+              <button class="btn btn-primary" id="cmSaveConfigBtn" style="width:100%;">Save Cache Configuration</button>
+              <div id="cmConfigMsg" style="font-size:12px;color:var(--text-secondary);margin-top:8px;"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7. PROMPT OPTIMIZER -->
+        <section class="page-section" id="page-optimizer">
+          <div class="card" style="margin-bottom:16px;">
+            <div class="card-header">
+              <div>
+                <div class="card-heading">Side-by-Side Prompt Optimization Lab</div>
+                <div class="card-subtitle">Preserves code blocks and constraints while trimming filler and redundant sentences</div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <select class="select input-inline" id="poModelSelect">
+                  <option value="gpt-4o">Baseline: gpt-4o</option>
+                  <option value="gpt-4o-mini">gpt-4o-mini</option>
+                  <option value="claude-sonnet-4-5">claude-sonnet-4-5</option>
+                </select>
+                <button class="btn btn-primary" id="poRunBtn"><i data-lucide="play"></i> Optimize Prompt</button>
+                <button class="btn" id="poApplyBtn">Apply to Original</button>
+                <button class="btn" id="poRestoreBtn">Restore Original</button>
+                <button class="btn" id="poCopyBtn"><i data-lucide="copy"></i> Copy Optimized</button>
+                <button class="btn" id="poSendToPgBtn"><i data-lucide="arrow-up-right"></i> Run in Playground</button>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="poOriginal">Original Prompt</label>
+                <textarea class="textarea mono" id="poOriginal" rows="10" placeholder="I was wondering if you could please kindly explain how Redis caching works. Explain how Redis caching works."></textarea>
+              </div>
+              <div>
+                <label class="field-label" for="poOptimized">Optimized Prompt</label>
+                <textarea class="textarea mono" id="poOptimized" rows="10" readonly placeholder="Optimized output will appear here..."></textarea>
+              </div>
+            </div>
+
+            <div class="kv-grid" style="grid-template-columns:repeat(6, minmax(0, 1fr));">
+              <div class="kv-box"><div class="kv-label">Orig Chars</div><div class="kv-val" id="poOrigChars">0</div></div>
+              <div class="kv-box"><div class="kv-label">Opt Chars</div><div class="kv-val" id="poOptChars">0</div></div>
+              <div class="kv-box"><div class="kv-label">Orig Est Tokens</div><div class="kv-val" id="poOrigTokens">0</div></div>
+              <div class="kv-box"><div class="kv-label">Opt Est Tokens</div><div class="kv-val" id="poOptTokens">0</div></div>
+              <div class="kv-box"><div class="kv-label">Token Reduction</div><div class="kv-val" id="poTokenSaved">0</div></div>
+              <div class="kv-box"><div class="kv-label">Est Cost Diff</div><div class="kv-val" id="poCostDiff">$0.0000</div></div>
+            </div>
+            <p style="font-size:11.5px;color:var(--text-muted);margin-top:10px;">
+              Note: Token counts above use local character-ratio estimation (~4 chars/token). Actual provider-billed tokens are returned after execution in Playground or Request Explorer.
+            </p>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-heading">Transformation Pipeline Stages</div></div>
+            <div id="poStepsList" class="empty-state"><h4>Run optimization to inspect stages</h4><p>Each stage reports exact before/after transformations and estimated tokens saved.</p></div>
+          </div>
+        </section>
+
+        <!-- 8. PROVIDERS -->
+        <section class="page-section" id="page-providers">
+          <div class="banner-notice">
+            <span>Provider API keys are stored only in server environment configuration and are never exposed to the browser.</span>
+          </div>
+          <div class="grid-2" id="providersGrid"></div>
+        </section>
+
+        <!-- 9. API KEYS -->
+        <section class="page-section" id="page-keys">
+          <div class="grid-2-1">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-heading">Issued API Keys</div>
+                  <div class="card-subtitle">Keys are hashed with SHA-256 before persistence; secrets are shown once on creation</div>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Name</th><th>Prefix</th><th>Permissions</th><th>Requests</th><th>Spend</th><th>Last Used</th><th>Status</th><th>Action</th></tr></thead>
+                  <tbody id="keysTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><div class="card-heading">Generate New API Key</div></div>
+              <div class="field-group">
+                <label class="field-label" for="keyNameInput">Key Name</label>
+                <input type="text" class="input" id="keyNameInput" placeholder="e.g. Production Backend" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="keyQuotaInput">Monthly Quota USD (Optional)</label>
+                <input type="number" step="0.01" min="0" class="input mono" id="keyQuotaInput" placeholder="50.00" />
+              </div>
+              <div class="field-group">
+                <label class="field-label">Permissions</label>
+                <label style="display:flex;gap:8px;font-size:12.5px;margin-bottom:4px;"><input type="checkbox" class="key-perm-cb" value="generate" checked /> generate</label>
+                <label style="display:flex;gap:8px;font-size:12.5px;margin-bottom:4px;"><input type="checkbox" class="key-perm-cb" value="analytics" checked /> analytics</label>
+                <label style="display:flex;gap:8px;font-size:12.5px;margin-bottom:4px;"><input type="checkbox" class="key-perm-cb" value="cache" checked /> cache</label>
+                <label style="display:flex;gap:8px;font-size:12.5px;margin-bottom:4px;"><input type="checkbox" class="key-perm-cb" value="budgets" checked /> budgets</label>
+                <label style="display:flex;gap:8px;font-size:12.5px;"><input type="checkbox" class="key-perm-cb" value="keys" /> keys</label>
+              </div>
+              <button class="btn btn-primary" id="keyCreateBtn" style="width:100%;">Create API Key</button>
+
+              <div style="margin-top:16px;">
+                <div class="kv-label" style="margin-bottom:6px;">Client Usage</div>
+                <pre class="code-block">curl -X POST http://localhost:3001/api/v1/generate \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: YOUR_API_KEY" \
+  -d '{"prompt":"Summarize microservices","priority":"medium"}'</pre>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 10. BUDGETS -->
+        <section class="page-section" id="page-budgets">
+          <div class="banner-notice">
+            <span><strong>Estimated vs Enforced:</strong> Standard budgets generate threshold alerts (50%, 75%, 90%, 100%). Enabling <em>Enforce Hard Limit</em> blocks new <code>/api/v1/generate</code> calls on the backend with HTTP 402 once spend reaches 100%.</span>
+          </div>
+
+          <div class="grid-2-1">
+            <div>
+              <div class="card" style="margin-bottom:16px;">
+                <div class="card-header"><div class="card-heading">Configured Spending Budgets</div></div>
+                <div id="budgetsList"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-header"><div class="card-heading">Triggered Budget Alerts</div></div>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>Budget</th><th>Threshold</th><th>Spend / Limit</th><th>Message</th><th>Status</th><th>Action</th></tr></thead>
+                    <tbody id="budgetAlertsTable"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" style="align-self:start;">
+              <div class="card-header"><div class="card-heading">Create Budget Policy</div></div>
+              <div class="field-group">
+                <label class="field-label" for="bdName">Budget Name</label>
+                <input type="text" class="input" id="bdName" placeholder="Monthly Production Cap" />
+              </div>
+              <div class="grid-2" style="margin-bottom:0;">
+                <div class="field-group">
+                  <label class="field-label" for="bdPeriod">Period</label>
+                  <select class="select" id="bdPeriod">
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly" selected>Monthly</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label class="field-label" for="bdLimit">Limit (USD)</label>
+                  <input type="number" step="0.01" min="0.01" class="input mono" id="bdLimit" value="10.00" />
+                </div>
+              </div>
+              <div class="grid-2" style="margin-bottom:0;">
+                <div class="field-group">
+                  <label class="field-label" for="bdProvider">Provider Scope (Optional)</label>
+                  <select class="select" id="bdProvider">
+                    <option value="">All Providers</option>
+                    <option value="openai">OpenAI</option>
+                    <option value="claude">Claude</option>
+                    <option value="openrouter">OpenRouter</option>
+                    <option value="groq">Groq</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label class="field-label" for="bdModel">Model Scope (Optional)</label>
+                  <input type="text" class="input mono" id="bdModel" placeholder="All models" />
+                </div>
+              </div>
+              <div class="toggle-row">
+                <div><div style="font-size:13px;font-weight:500;">Enforce Hard Limit</div><div style="font-size:11px;color:var(--text-muted);">Block API calls at 100%</div></div>
+                <label class="switch"><input type="checkbox" id="bdHardLimit" /><span class="slider"></span></label>
+              </div>
+              <div class="toggle-row">
+                <div><div style="font-size:13px;font-weight:500;">Threshold Alerts (50/75/90/100%)</div></div>
+                <label class="switch"><input type="checkbox" id="bdAlerts" checked /><span class="slider"></span></label>
+              </div>
+              <button class="btn btn-primary" id="bdCreateBtn" style="width:100%;">Create Budget</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 11. USAGE REPORTS -->
+        <section class="page-section" id="page-reports">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-heading">Daily Spend & Savings Report (CSV)</div>
+                  <div class="card-subtitle">Date-bucketed expenditure, baseline cost, net savings, and tokens</div>
+                </div>
+                <button class="btn btn-primary btn-sm" id="repDownloadDailyBtn"><i data-lucide="download"></i> Download CSV</button>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Date</th><th>Requests</th><th>Actual Cost</th><th>Baseline Cost</th><th>Savings</th><th>Tokens</th></tr></thead>
+                  <tbody id="repDailyTable"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-heading">Request Audit Export (CSV)</div>
+                  <div class="card-subtitle">Line-item request ledger with provider, model, cache, and latency</div>
+                </div>
+                <button class="btn btn-primary btn-sm" id="repDownloadRequestsBtn"><i data-lucide="download"></i> Download Audit CSV</button>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Model</th><th>Provider</th><th>Requests</th><th>Total Spend</th><th>Avg Latency</th></tr></thead>
+                  <tbody id="repModelTable"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 12. SETTINGS -->
+        <section class="page-section" id="page-settings">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-heading">Gateway Connection Settings</div>
+                  <div class="card-subtitle">Persisted locally in browser storage for authenticated dashboard calls</div>
+                </div>
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="setServerUrl">API Server URL</label>
+                <input type="text" class="input mono" id="setServerUrl" placeholder="http://localhost:3001" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="setApiKey">Active API Key (x-api-key)</label>
+                <input type="password" class="input mono" id="setApiKey" placeholder="llmopt_..." />
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button class="btn btn-primary" id="setSaveBtn">Save & Reconnect</button>
+                <a class="btn" href="/docs" target="_blank" rel="noopener">Open Swagger UI (/docs)</a>
+              </div>
+              <div id="setStatusMsg" style="margin-top:10px;font-size:12px;color:var(--text-secondary);"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><div class="card-heading">Authenticated Session Context</div></div>
+              <div class="kv-grid" style="grid-template-columns:1fr;">
+                <div class="kv-box"><div class="kv-label">User ID</div><div class="kv-val" id="setUserId">-</div></div>
+                <div class="kv-box"><div class="kv-label">Email</div><div class="kv-val" id="setUserEmail">-</div></div>
+                <div class="kv-box"><div class="kv-label">Role & Permissions</div><div class="kv-val" id="setUserPerms">-</div></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 13. DOCUMENTATION -->
+        <section class="page-section" id="page-docs">
+          <div class="docs-grid">
+            <div class="card docs-toc" id="docsToc">
+              <div class="kv-label" style="margin-bottom:8px;">Contents</div>
+              <button data-doc="doc-start">1. Getting Started</button>
+              <button data-doc="doc-install">2. Installation</button>
+              <button data-doc="doc-env">3. Environment Config</button>
+              <button data-doc="doc-auth">4. API Authentication</button>
+              <button data-doc="doc-generate">5. Generate API</button>
+              <button data-doc="doc-providers">6. Provider Config</button>
+              <button data-doc="doc-routing">7. Model Routing</button>
+              <button data-doc="doc-exact">8. Exact Caching</button>
+              <button data-doc="doc-semantic">9. Semantic Caching</button>
+              <button data-doc="doc-prompt">10. Prompt Optimization</button>
+              <button data-doc="doc-analytics">11. Analytics API</button>
+              <button data-doc="doc-errors">12. Error Codes</button>
+              <button data-doc="doc-ratelimits">13. Rate Limits</button>
+              <button data-doc="doc-docker">14. Docker Deployment</button>
+            </div>
+            <div class="card" id="docsContent"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Request Detail Modal -->
+  <div class="modal-backdrop" id="requestDetailModal" role="dialog" aria-modal="true">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <div class="card-heading">Request Inspector</div>
+          <div class="card-subtitle mono" id="rdSubtitle">-</div>
+        </div>
+        <button class="btn btn-sm" id="rdCloseBtn"><i data-lucide="x"></i> Close</button>
+      </div>
+      <div class="modal-body" id="rdBody"></div>
+    </div>
+  </div>
+
+  <!-- One-Time API Key Modal -->
+  <div class="modal-backdrop" id="newKeyModal" role="dialog" aria-modal="true">
+    <div class="modal-dialog" style="max-width:560px;">
+      <div class="modal-header">
+        <div>
+          <div class="card-heading">API Key Created</div>
+          <div class="card-subtitle">Copy this secret now — it will never be shown again.</div>
+        </div>
+        <button class="btn btn-sm" id="nkCloseBtn"><i data-lucide="x"></i> Close</button>
+      </div>
+      <div class="modal-body">
+        <pre class="code-block" id="nkRawKeyValue" style="margin-bottom:12px;"></pre>
+        <button class="btn btn-primary" id="nkCopyBtn" style="width:100%;"><i data-lucide="copy"></i> Copy Secret Key</button>
+      </div>
+    </div>
   </div>
 
   <script src="app.js"></script>
+  <script src="modules.js"></script>
 </body>
 </html>

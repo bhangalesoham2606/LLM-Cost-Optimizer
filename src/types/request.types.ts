@@ -1,30 +1,79 @@
 /**
  * Shared TypeScript types for the LLM Cost Optimizer system.
- * Updated: Added debug mode, semantic cache, and savings types.
  */
 
 // ─── Request / Response ─────────────────────────────────────────────────────
 
 export type Priority = 'low' | 'medium' | 'high';
 
+export type RoutingStrategy =
+  | 'lowest_cost'
+  | 'lowest_latency'
+  | 'balanced'
+  | 'quality'
+  | 'preferred';
+
+export type ProviderName = 'openai' | 'claude' | 'openrouter' | 'groq';
+
 export interface GenerateRequest {
   prompt: string;
+  systemPrompt?: string;
   priority: Priority;
   userId: string;
-  debug?: boolean;           // When true, response includes debug metadata
+  apiKeyId?: string;
+  provider?: ProviderName;
+  model?: string;
+  temperature?: number;
+  maxTokens?: number;
+  optimizePrompt?: boolean;
+  bypassCache?: boolean;
+  routingStrategy?: RoutingStrategy;
+  debug?: boolean;
 }
 
 export interface GenerateResponse {
   response: string;
   modelUsed: string;
+  provider: ProviderName;
+  tokensInput?: number;
+  tokensOutput?: number;
   tokensUsed: number;
   estimatedCost: number;
   actualCost: number;
+  inputCost?: number;
+  outputCost?: number;
   cached: boolean;
   cacheType?: 'exact' | 'semantic' | null;
   latencyMs: number;
-  savings?: number;          // vs naive GPT-4o cost
-  debug?: DebugInfo;         // Only present when debug: true
+  savings?: number;
+  savingsSource?: string | null;
+  routingStrategy?: RoutingStrategy;
+  routingDecision?: RoutingExplanation;
+  fallbackUsed?: boolean;
+  debug?: DebugInfo;
+}
+
+// ─── Routing Explainability ──────────────────────────────────────────────────
+
+export interface RoutingCandidateSummary {
+  model: string;
+  provider: ProviderName;
+  tier: ModelTier;
+  estimatedCost: number;
+  reason?: string;
+}
+
+export interface RoutingExplanation {
+  strategy: RoutingStrategy;
+  selectedModel: string;
+  selectedProvider: ProviderName;
+  requestedModel?: string;
+  requestedProvider?: ProviderName;
+  candidatesEvaluated: RoutingCandidateSummary[];
+  rejectedCandidates: RoutingCandidateSummary[];
+  explanation: string;
+  fallbackUsed?: boolean;
+  fallbackReason?: string;
 }
 
 // ─── Debug Mode ──────────────────────────────────────────────────────────────
@@ -33,6 +82,8 @@ export interface DebugInfo {
   selectedModel: string;
   modelSelectionReason: string;
   modelTier: string;
+  routingStrategy?: RoutingStrategy;
+  routingDecision?: RoutingExplanation;
   cacheDecision: CacheDecision;
   optimizationSteps: OptimizationStep[];
   costBreakdown: CostBreakdown;
@@ -46,6 +97,7 @@ export interface CacheDecision {
   semanticHit: boolean;
   semanticSimilarity?: number;
   cacheKey?: string;
+  bypassed?: boolean;
 }
 
 export interface OptimizationStep {
@@ -58,9 +110,12 @@ export interface OptimizationStep {
 export interface CostBreakdown {
   estimatedCost: number;
   actualCost: number;
-  naiveCost: number;        // What it would cost on GPT-4o with no optimization
+  inputCost?: number;
+  outputCost?: number;
+  naiveCost: number;
   savings: number;
   savingsPercent: number;
+  pricingVersion?: string;
 }
 
 export interface PromptStats {
@@ -75,8 +130,10 @@ export interface PromptStats {
 
 export interface ProviderRequest {
   prompt: string;
+  systemPrompt?: string;
   model: string;
   maxTokens?: number;
+  temperature?: number;
 }
 
 export interface ProviderResponse {
@@ -85,6 +142,8 @@ export interface ProviderResponse {
   tokensOutput: number;
   tokensTotal: number;
   model: string;
+  retryCount?: number;
+  providerLatencyMs?: number;
 }
 
 // ─── Optimizer Engine ────────────────────────────────────────────────────────
@@ -103,6 +162,8 @@ export interface ModelSelection {
   provider: ProviderName;
   tier: ModelTier;
   reason: string;
+  strategy: RoutingStrategy;
+  routingDecision: RoutingExplanation;
 }
 
 export interface CostPrediction {
@@ -118,16 +179,28 @@ export interface OptimizerResult {
   response: string;
   modelUsed: string;
   provider: ProviderName;
+  requestedModel?: string;
+  requestedProvider?: ProviderName;
   tokensInput: number;
   tokensOutput: number;
   tokensTotal: number;
+  inputCost: number;
+  outputCost: number;
   actualCost: number;
   estimatedCost: number;
   naiveCost: number;
   savings: number;
+  savingsSource: 'exact_cache' | 'semantic_cache' | 'routing' | 'prompt_optimization' | null;
+  pricingVersion: string;
   cached: boolean;
   cacheType: 'exact' | 'semantic' | null;
+  similarityScore?: number;
   optimizedPrompt: string;
+  routingStrategy: RoutingStrategy;
+  routingDecision: RoutingExplanation;
+  retryCount: number;
+  fallbackUsed: boolean;
+  providerLatencyMs?: number;
   latencyMs: number;
   debug?: DebugInfo;
 }
@@ -139,6 +212,7 @@ export interface SemanticCacheEntry {
   prompt: string;
   response: string;
   model: string;
+  provider?: string | null;
   tokensTotal: number;
   similarity: number;
 }
@@ -148,10 +222,6 @@ export interface EmbeddingResult {
   model: string;
   tokensUsed: number;
 }
-
-// ─── Provider Registry ───────────────────────────────────────────────────────
-
-export type ProviderName = 'openai' | 'claude' | 'openrouter' | 'groq';
 
 // ─── Analytics ───────────────────────────────────────────────────────────────
 
@@ -171,8 +241,9 @@ export interface AnalyticsResponse {
   cacheHitRate: number;
   semanticCacheHitRate: number;
   totalTokensUsed: number;
+  avgLatencyMs?: number;
   modelDistribution: ModelDistribution;
-  providerDistribution: Record<ProviderName, number>;
+  providerDistribution: Record<string, number>;
 }
 
 // ─── Errors ──────────────────────────────────────────────────────────────────

@@ -22,11 +22,18 @@ const client = new OpenAI({ apiKey: env.OPENAI_API_KEY || 'disabled' });
  * @returns Embedding vector and metadata
  */
 export async function generateEmbedding(text: string): Promise<EmbeddingResult> {
-  const response = await client.embeddings.create({
-    model: env.EMBEDDING_MODEL,
-    input: text.trim(),
-    encoding_format: 'float',
-  });
+  if (!env.OPENAI_API_KEY) {
+    throw new Error('OPENAI_API_KEY is not configured — skipping embedding generation');
+  }
+
+  const response = await client.embeddings.create(
+    {
+      model: env.EMBEDDING_MODEL,
+      input: text.trim(),
+      encoding_format: 'float',
+    },
+    { signal: AbortSignal.timeout(10_000) },
+  );
 
   const data = response.data[0];
   if (!data) {

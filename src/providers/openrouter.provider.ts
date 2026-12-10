@@ -1,17 +1,17 @@
 /**
  * OpenRouter provider implementation.
- * Wraps the official OpenAI SDK but points to OpenRouter's URL.
+ * Wraps the official OpenAI SDK pointing to OpenRouter's API.
  */
 import OpenAI from 'openai';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
-import { BaseProvider } from './base.provider';
+import { BaseProvider, isNonRetryableProviderError } from './base.provider';
 import type { ProviderRequest, ProviderResponse } from '../types/request.types';
 
 const OPENROUTER_MODELS = [
-  'google/gemini-2.5-flash',
-  'anthropic/claude-3-5-sonnet',
-  'openai/gpt-4o',
+  'google/gemma-3-12b-it:free',
+  'meta-llama/llama-3.3-70b-instruct:free',
+  'nousresearch/hermes-3-llama-3.1-405b:free',
 ] as const;
 
 export type OpenRouterModel = (typeof OPENROUTER_MODELS)[number];
@@ -35,7 +35,7 @@ export class OpenRouterProvider extends BaseProvider {
       apiKey: env.OPENROUTER_API_KEY,
       maxRetries: 0,
       defaultHeaders: {
-        'HTTP-Referer': 'http://localhost:3000',
+        'HTTP-Referer': `http://localhost:${env.PORT}`,
         'X-Title': 'LLM Cost Optimizer',
       },
     });
@@ -46,9 +46,10 @@ export class OpenRouterProvider extends BaseProvider {
   }
 
   async call(request: ProviderRequest): Promise<ProviderResponse> {
-    const { prompt, model, maxTokens = 1024 } = request;
+    const { prompt, systemPrompt, model, maxTokens = 1024, temperature = 0.7 } = request;
 
     let lastError: Error | null = null;
+    let retries = 0;
 
     for (let attempt = 1; attempt <= MAX_RETRIES + 1; attempt++) {
       const controller = new AbortController();
@@ -56,19 +57,23 @@ export class OpenRouterProvider extends BaseProvider {
         () => controller.abort(new Error(`Request timed out after ${REQUEST_TIMEOUT_MS}ms`)),
         REQUEST_TIMEOUT_MS,
       );
+      const attemptStart = Date.now();
 
       try {
-        logger.debug(
-          { provider: this.name, model, attempt },
-          'Calling OpenRouter API',
-        );
+        logger.debug({ provider: this.name, model, attempt }, 'Calling OpenRouter API');
+
+        const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [];
+        if (systemPrompt && systemPrompt.trim().length > 0) {
+          messages.push({ role: 'system', content: systemPrompt.trim() });
+        }
+        messages.push({ role: 'user', content: prompt });
 
         const completion = await this.client.chat.completions.create(
           {
             model,
-            messages: [{ role: 'user', content: prompt }],
+            messages,
             max_tokens: maxTokens,
-            temperature: 0.7,
+            temperature,
           },
           { signal: controller.signal },
         );
@@ -80,17 +85,24 @@ export class OpenRouterProvider extends BaseProvider {
         }
 
         const usage = completion.usage;
+        const tokensInput = usage?.prompt_tokens ?? 0;
+        const tokensOutput = usage?.completion_tokens ?? 0;
 
         return {
           content: choice.message.content,
-          tokensInput: usage?.prompt_tokens ?? 0,
-          tokensOutput: usage?.completion_tokens ?? 0,
-          tokensTotal: usage?.total_tokens ?? 0,
+          tokensInput,
+          tokensOutput,
+          tokensTotal: usage?.total_tokens ?? (tokensInput + tokensOutput),
           model: completion.model,
+          retryCount: retries,
+          providerLatencyMs: Date.now() - attemptStart,
         };
       } catch (err) {
         clearTimeout(timeout);
         lastError = err instanceof Error ? err : new Error(String(err));
+        if (isNonRetryableProviderError(err)) {
+          throw lastError;
+        }
         const isTimeout = lastError.message.includes('timed out');
         logger.warn(
           { provider: this.name, model, attempt, error: lastError.message, isTimeout },
@@ -98,6 +110,7 @@ export class OpenRouterProvider extends BaseProvider {
         );
 
         if (attempt <= MAX_RETRIES) {
+          retries++;
           await sleep(RETRY_DELAY_MS * attempt);
         }
       }

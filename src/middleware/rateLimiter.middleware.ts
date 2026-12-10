@@ -1,31 +1,27 @@
 /**
  * Rate Limiter Middleware
  *
- * Per-user rate limiting using @fastify/rate-limit with Redis store.
- * Configurable limits via environment variables.
- *
- * This file exports a rate-limit plugin configuration to be registered
- * on a per-route basis for fine-grained control.
+ * Per-user/key rate limiting using @fastify/rate-limit.
  */
 import type { FastifyInstance } from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import { env } from '../config/env';
+import { hashApiKey } from '../utils/hash';
 import { logger } from '../utils/logger';
 
-/**
- * Registers the global rate limiter on the Fastify instance.
- * Uses the authenticated user ID as the rate limit key when available,
- * falling back to the IP address.
- */
 export async function registerRateLimiter(app: FastifyInstance): Promise<void> {
   await app.register(rateLimit, {
     max: env.RATE_LIMIT_MAX,
     timeWindow: env.RATE_LIMIT_WINDOW_MS,
 
-    // Key by user ID when authenticated, otherwise by IP
     keyGenerator: (request) => {
       const userId = request.authenticatedUser?.id;
-      return userId ?? (request.ip || 'anonymous');
+      if (userId) return userId;
+      const apiKey = request.headers['x-api-key'];
+      if (typeof apiKey === 'string' && apiKey.trim().length > 0) {
+        return `key:${hashApiKey(apiKey)}`;
+      }
+      return request.ip || 'anonymous';
     },
 
     errorResponseBuilder: (_request, context) => {

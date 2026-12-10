@@ -5,7 +5,7 @@
 import OpenAI from 'openai';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
-import { BaseProvider } from './base.provider';
+import { BaseProvider, isNonRetryableProviderError } from './base.provider';
 import type { ProviderRequest, ProviderResponse } from '../types/request.types';
 
 const OPENAI_MODELS = [
@@ -19,7 +19,7 @@ export type OpenAIModel = (typeof OPENAI_MODELS)[number];
 
 const MAX_RETRIES = 2;
 const RETRY_DELAY_MS = 1000;
-const REQUEST_TIMEOUT_MS = 30_000; // 30 second hard timeout per attempt
+const REQUEST_TIMEOUT_MS = 30_000;
 
 async function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -33,7 +33,7 @@ export class OpenAIProvider extends BaseProvider {
     super();
     this.client = new OpenAI({
       apiKey: env.OPENAI_API_KEY || 'disabled',
-      maxRetries: 0, // We handle retries ourselves for better control
+      maxRetries: 0,
     });
   }
 
@@ -42,9 +42,10 @@ export class OpenAIProvider extends BaseProvider {
   }
 
   async call(request: ProviderRequest): Promise<ProviderResponse> {
-    const { prompt, model, maxTokens = 1024 } = request;
+    const { prompt, systemPrompt, model, maxTokens = 1024, temperature = 0.7 } = request;
 
     let lastError: Error | null = null;
+    let retries = 0;
 
     for (let attempt = 1; attempt <= MAX_RETRIES + 1; attempt++) {
       const controller = new AbortController();
@@ -52,19 +53,23 @@ export class OpenAIProvider extends BaseProvider {
         () => controller.abort(new Error(`Request timed out after ${REQUEST_TIMEOUT_MS}ms`)),
         REQUEST_TIMEOUT_MS,
       );
+      const attemptStart = Date.now();
 
       try {
-        logger.debug(
-          { provider: this.name, model, attempt },
-          'Calling OpenAI API',
-        );
+        logger.debug({ provider: this.name, model, attempt }, 'Calling OpenAI API');
+
+        const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [];
+        if (systemPrompt && systemPrompt.trim().length > 0) {
+          messages.push({ role: 'system', content: systemPrompt.trim() });
+        }
+        messages.push({ role: 'user', content: prompt });
 
         const completion = await this.client.chat.completions.create(
           {
             model,
-            messages: [{ role: 'user', content: prompt }],
+            messages,
             max_tokens: maxTokens,
-            temperature: 0.7,
+            temperature,
           },
           { signal: controller.signal },
         );
@@ -76,17 +81,24 @@ export class OpenAIProvider extends BaseProvider {
         }
 
         const usage = completion.usage;
+        const tokensInput = usage?.prompt_tokens ?? 0;
+        const tokensOutput = usage?.completion_tokens ?? 0;
 
         return {
           content: choice.message.content,
-          tokensInput: usage?.prompt_tokens ?? 0,
-          tokensOutput: usage?.completion_tokens ?? 0,
-          tokensTotal: usage?.total_tokens ?? 0,
+          tokensInput,
+          tokensOutput,
+          tokensTotal: usage?.total_tokens ?? (tokensInput + tokensOutput),
           model: completion.model,
+          retryCount: retries,
+          providerLatencyMs: Date.now() - attemptStart,
         };
       } catch (err) {
         clearTimeout(timeout);
         lastError = err instanceof Error ? err : new Error(String(err));
+        if (isNonRetryableProviderError(err)) {
+          throw lastError;
+        }
         const isTimeout = lastError.message.includes('timed out');
         logger.warn(
           { provider: this.name, model, attempt, error: lastError.message, isTimeout },
@@ -94,7 +106,8 @@ export class OpenAIProvider extends BaseProvider {
         );
 
         if (attempt <= MAX_RETRIES) {
-          await sleep(RETRY_DELAY_MS * attempt); // Exponential backoff
+          retries++;
+          await sleep(RETRY_DELAY_MS * attempt);
         }
       }
     }

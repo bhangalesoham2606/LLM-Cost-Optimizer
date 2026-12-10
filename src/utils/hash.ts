@@ -25,3 +25,19 @@ export function hashPrompt(prompt: string, model: string): string {
 export function generateSecureToken(bytes = 24): string {
   return crypto.randomBytes(bytes).toString('hex');
 }
+
+/**
+ * Generates a deterministic SHA-256 hash for an API key before storage/lookup.
+ */
+export function hashApiKey(apiKey: string): string {
+  return crypto.createHash('sha256').update(apiKey.trim()).digest('hex');
+}
+
+/**
+ * Returns a non-sensitive key prefix for display (e.g. llmopt_a572...1a38).
+ */
+export function getApiKeyPrefix(apiKey: string): string {
+  const trimmed = apiKey.trim();
+  if (trimmed.length <= 16) return trimmed.slice(0, 6) + '...';
+  return `${trimmed.slice(0, 11)}...${trimmed.slice(-4)}`;
+}

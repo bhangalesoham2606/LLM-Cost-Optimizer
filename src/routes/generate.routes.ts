@@ -1,10 +1,11 @@
 /**
- * Generate Routes
- *
- * Registers POST /generate with auth middleware applied.
+ * Generate & Prompt Optimization Routes
  */
 import type { FastifyInstance } from 'fastify';
-import { generateController } from '../controllers/generate.controller';
+import {
+  generateController,
+  optimizePreviewController,
+} from '../controllers/generate.controller';
 import { authMiddleware } from '../middleware/auth.middleware';
 
 export async function generateRoutes(app: FastifyInstance): Promise<void> {
@@ -13,58 +14,83 @@ export async function generateRoutes(app: FastifyInstance): Promise<void> {
     {
       preHandler: [authMiddleware],
       schema: {
-        description: 'Submit a prompt for optimized LLM processing',
+        description: 'Submit a prompt for optimized LLM processing, routing, caching, and budget enforcement',
         tags: ['generate'],
+        security: [{ apiKey: [] }],
         headers: {
           type: 'object',
-          required: ['x-api-key'],
           properties: {
             'x-api-key': { type: 'string', description: 'Your API key' },
           },
         },
         body: {
           type: 'object',
-          required: ['prompt', 'userId'],
+          required: ['prompt'],
           properties: {
-            prompt: {
+            prompt: { type: 'string', minLength: 1, maxLength: 32000 },
+            systemPrompt: { type: 'string', maxLength: 16000 },
+            priority: { type: 'string', enum: ['low', 'medium', 'high'], default: 'medium' },
+            userId: { type: 'string' },
+            provider: { type: 'string', enum: ['openai', 'claude', 'openrouter', 'groq'] },
+            model: { type: 'string' },
+            temperature: { type: 'number', minimum: 0, maximum: 2 },
+            maxTokens: { type: 'integer', minimum: 1, maximum: 16384 },
+            optimizePrompt: { type: 'boolean', default: true },
+            bypassCache: { type: 'boolean', default: false },
+            routingStrategy: {
               type: 'string',
-              minLength: 1,
-              maxLength: 32000,
-              description: 'The input prompt to optimize and process',
+              enum: ['lowest_cost', 'lowest_latency', 'balanced', 'quality', 'preferred'],
             },
-            priority: {
-              type: 'string',
-              enum: ['low', 'medium', 'high'],
-              default: 'medium',
-              description: 'Request priority — influences model selection',
-            },
-            userId: {
-              type: 'string',
-              description: 'The ID of the user making the request',
-            },
+            debug: { type: 'boolean', default: false },
           },
         },
         response: {
           200: {
-            description: 'Successful response from the optimizer',
             type: 'object',
+            additionalProperties: true,
             properties: {
+              requestId: { type: 'string', nullable: true },
               response: { type: 'string' },
               modelUsed: { type: 'string' },
+              provider: { type: 'string' },
+              tokensInput: { type: 'number' },
+              tokensOutput: { type: 'number' },
               tokensUsed: { type: 'number' },
               estimatedCost: { type: 'number' },
               actualCost: { type: 'number' },
+              inputCost: { type: 'number' },
+              outputCost: { type: 'number' },
+              savings: { type: 'number' },
+              savingsSource: { type: 'string', nullable: true },
               cached: { type: 'boolean' },
+              cacheType: { type: 'string', nullable: true },
+              routingStrategy: { type: 'string' },
+              routingDecision: { type: 'object', additionalProperties: true },
+              fallbackUsed: { type: 'boolean' },
               latencyMs: { type: 'number' },
+              debug: { type: 'object', additionalProperties: true },
             },
           },
-          400: { description: 'Validation error', type: 'object' },
-          401: { description: 'Unauthorized', type: 'object' },
-          429: { description: 'Rate limit exceeded', type: 'object' },
-          502: { description: 'Provider error', type: 'object' },
+          400: { type: 'object', additionalProperties: true },
+          401: { type: 'object', additionalProperties: true },
+          402: { type: 'object', additionalProperties: true },
+          429: { type: 'object', additionalProperties: true },
+          502: { type: 'object', additionalProperties: true },
         },
       },
     },
     generateController,
+  );
+
+  app.post(
+    '/optimize/preview',
+    {
+      preHandler: [authMiddleware],
+      schema: {
+        description: 'Preview prompt optimization transformations and estimated token/cost savings without calling an LLM',
+        tags: ['optimization'],
+      },
+    },
+    optimizePreviewController,
   );
 }

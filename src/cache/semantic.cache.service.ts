@@ -1,21 +1,9 @@
 /**
  * Semantic Cache Service
  *
- * Upgrades caching from exact match → semantic similarity using embeddings.
- *
- * Architecture:
- * - Embeddings are generated via OpenAI's text-embedding-3-small model
- * - Stored as JSON-serialized float arrays in PostgreSQL (no pgvector required)
- * - Cosine similarity computed in-application via findMostSimilar()
- * - Completely decoupled from Redis (separate concern, separate service)
- * - Optional: if embedding generation fails, system falls through to provider call
- *
- * Flow:
- *   1. Generate embedding for incoming prompt
- *   2. Load all stored embeddings from DB (with pagination at scale)
- *   3. Find most similar via cosine similarity
- *   4. If similarity > threshold → return cached response
- *   5. On cache miss → caller stores result here after LLM call
+ * Tenant-isolated semantic similarity cache backed by embeddings and PostgreSQL.
+ * Supports user isolation, TTL expiration, configurable similarity thresholds,
+ * and management inspection/invalidation APIs.
  */
 import { prisma } from '../config/db';
 import { generateEmbedding } from '../utils/embeddings';
@@ -23,44 +11,58 @@ import { findMostSimilar } from '../utils/cosine';
 import { hashPrompt } from '../utils/hash';
 import { logger } from '../utils/logger';
 import { env } from '../config/env';
-import type { SemanticCacheEntry } from '../types/request.types';
+import type { ProviderName, SemanticCacheEntry } from '../types/request.types';
 
 interface SemanticCacheStoreParams {
+  userId: string;
   prompt: string;
   embedding: number[];
   response: string;
   model: string;
+  provider?: ProviderName;
+  priority?: string;
   tokensTotal: number;
+  ttlSeconds?: number;
+  enabled?: boolean;
+}
+
+interface SemanticCacheLookupOptions {
+  userId: string;
+  priority?: string;
+  provider?: ProviderName;
+  threshold?: number;
+  enabled?: boolean;
 }
 
 interface SemanticCacheLookupResult {
   hit: boolean;
   entry?: SemanticCacheEntry;
-  embedding: number[];       // Always returned — reused when storing on miss
+  embedding: number[];
   similarityScore?: number;
 }
 
 class SemanticCacheService {
-  private readonly threshold: number;
-  private readonly enabled: boolean;
+  private readonly defaultThreshold: number;
+  private readonly defaultEnabled: boolean;
+  private readonly defaultTtlSeconds: number;
 
   constructor() {
-    this.threshold = env.SEMANTIC_CACHE_THRESHOLD;
-    this.enabled = env.SEMANTIC_CACHE_ENABLED;
+    this.defaultThreshold = env.SEMANTIC_CACHE_THRESHOLD;
+    this.defaultEnabled = env.SEMANTIC_CACHE_ENABLED;
+    this.defaultTtlSeconds = env.SEMANTIC_CACHE_TTL;
   }
 
-  /**
-   * Looks up a semantically similar prompt in the cache.
-   *
-   * Returns the embedding regardless of hit/miss so it can be reused
-   * when storing a new entry, avoiding a duplicate API call.
-   */
-  async lookup(prompt: string): Promise<SemanticCacheLookupResult> {
-    if (!this.enabled) {
+  async lookup(
+    prompt: string,
+    options?: SemanticCacheLookupOptions,
+  ): Promise<SemanticCacheLookupResult> {
+    const enabled = options?.enabled ?? this.defaultEnabled;
+    const threshold = options?.threshold ?? this.defaultThreshold;
+
+    if (!enabled) {
       return { hit: false, embedding: [] };
     }
 
-    // Step 1: Generate embedding for the incoming prompt
     let embedding: number[];
     try {
       const result = await generateEmbedding(prompt);
@@ -70,12 +72,19 @@ class SemanticCacheService {
       return { hit: false, embedding: [] };
     }
 
-    // Step 2: Load all stored embeddings from DB
-    // At scale (>10k entries), this should be replaced with pgvector ANN search
-    let storedEntries: { id: string; embedding: string; prompt: string }[];
+    const now = new Date();
+    let storedEntries: { id: string; embedding: string }[];
     try {
       storedEntries = await prisma.semanticCache.findMany({
-        select: { id: true, embedding: true, prompt: true },
+        where: {
+          ...(options?.userId ? { userId: options.userId } : {}),
+          ...(options?.priority ? { priority: options.priority } : {}),
+          ...(options?.provider ? { provider: options.provider } : {}),
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        },
+        select: { id: true, embedding: true },
+        orderBy: { createdAt: 'desc' },
+        take: 1000,
       });
     } catch (err) {
       logger.warn({ err }, 'Semantic cache: DB read failed — skipping');
@@ -86,23 +95,28 @@ class SemanticCacheService {
       return { hit: false, embedding };
     }
 
-    // Step 3: Parse stored embeddings and find most similar
-    const candidates = storedEntries.map((entry) => ({
-      id: entry.id,
-      embedding: JSON.parse(entry.embedding) as number[],
-    }));
+    const candidates: { id: string; embedding: number[] }[] = [];
+    for (const entry of storedEntries) {
+      try {
+        const parsed = JSON.parse(entry.embedding) as number[];
+        if (Array.isArray(parsed) && parsed.length === embedding.length) {
+          candidates.push({ id: entry.id, embedding: parsed });
+        }
+      } catch {
+        // Skip corrupt entries
+      }
+    }
 
-    const match = findMostSimilar(embedding, candidates, this.threshold);
-
-    if (!match) {
-      logger.debug(
-        { candidatesChecked: candidates.length, threshold: this.threshold },
-        'Semantic cache: no match above threshold',
-      );
+    if (candidates.length === 0) {
       return { hit: false, embedding };
     }
 
-    // Step 4: Fetch the full entry and increment hit counter
+    const match = findMostSimilar(embedding, candidates, threshold);
+
+    if (!match) {
+      return { hit: false, embedding };
+    }
+
     try {
       const entry = await prisma.semanticCache.update({
         where: { id: match.id },
@@ -112,12 +126,13 @@ class SemanticCacheService {
           prompt: true,
           response: true,
           model: true,
+          provider: true,
           tokensTotal: true,
         },
       });
 
       logger.info(
-        { similarity: match.similarity.toFixed(4), threshold: this.threshold, entryId: match.id },
+        { similarity: match.similarity.toFixed(4), threshold, entryId: match.id },
         'Semantic cache HIT',
       );
 
@@ -130,6 +145,7 @@ class SemanticCacheService {
           prompt: entry.prompt,
           response: entry.response,
           model: entry.model,
+          provider: entry.provider,
           tokensTotal: entry.tokensTotal,
           similarity: match.similarity,
         },
@@ -140,14 +156,14 @@ class SemanticCacheService {
     }
   }
 
-  /**
-   * Stores a new prompt + response + embedding in the semantic cache.
-   * Uses upsert to handle duplicate prompts gracefully.
-   */
   async store(params: SemanticCacheStoreParams): Promise<void> {
-    if (!this.enabled || params.embedding.length === 0) return;
+    const enabled = params.enabled ?? this.defaultEnabled;
+    if (!enabled || params.embedding.length === 0) return;
 
-    const promptHash = hashPrompt(params.prompt, params.model);
+    const ttlSeconds = params.ttlSeconds ?? this.defaultTtlSeconds;
+    const expiresAt = ttlSeconds > 0 ? new Date(Date.now() + ttlSeconds * 1000) : null;
+    const scopeKey = `${params.userId}:${params.priority ?? 'medium'}:${params.model}`;
+    const promptHash = hashPrompt(params.prompt, scopeKey);
 
     try {
       await prisma.semanticCache.upsert({
@@ -155,34 +171,81 @@ class SemanticCacheService {
         update: {
           response: params.response,
           tokensTotal: params.tokensTotal,
+          expiresAt,
         },
         create: {
+          userId: params.userId,
           promptHash,
           prompt: params.prompt,
           embedding: JSON.stringify(params.embedding),
           response: params.response,
           model: params.model,
+          provider: params.provider,
+          priority: params.priority ?? 'medium',
           tokensTotal: params.tokensTotal,
+          expiresAt,
         },
       });
-
-      logger.debug(
-        { model: params.model, dimensions: params.embedding.length },
-        'Semantic cache: entry stored',
-      );
     } catch (err) {
       logger.warn({ err }, 'Semantic cache: store failed — non-critical');
     }
   }
 
-  /**
-   * Returns semantic cache statistics for the analytics endpoint.
-   */
-  async getStats(): Promise<{ totalEntries: number; totalHits: number }> {
+  async listEntries(userId: string, limit = 100) {
+    const now = new Date();
+    const rows = await prisma.semanticCache.findMany({
+      where: {
+        userId,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      },
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+      select: {
+        id: true,
+        prompt: true,
+        model: true,
+        provider: true,
+        priority: true,
+        hitCount: true,
+        tokensTotal: true,
+        expiresAt: true,
+        createdAt: true,
+      },
+    });
+
+    return rows.map((r) => ({
+      id: r.id,
+      cacheType: 'semantic' as const,
+      promptPreview: r.prompt.length > 120 ? `${r.prompt.slice(0, 120)}...` : r.prompt,
+      model: r.model,
+      provider: r.provider ?? 'unknown',
+      hitCount: r.hitCount,
+      tokensTotal: r.tokensTotal,
+      createdAt: r.createdAt.toISOString(),
+      expiresAt: r.expiresAt ? r.expiresAt.toISOString() : null,
+    }));
+  }
+
+  async deleteEntry(id: string, userId: string): Promise<boolean> {
+    const result = await prisma.semanticCache.deleteMany({
+      where: { id, userId },
+    });
+    return result.count > 0;
+  }
+
+  async clearEntries(userId: string): Promise<number> {
+    const result = await prisma.semanticCache.deleteMany({
+      where: { userId },
+    });
+    return result.count;
+  }
+
+  async getStats(userId?: string): Promise<{ totalEntries: number; totalHits: number }> {
     try {
+      const where = userId ? { userId } : undefined;
       const [totalEntries, hitStats] = await Promise.all([
-        prisma.semanticCache.count(),
-        prisma.semanticCache.aggregate({ _sum: { hitCount: true } }),
+        prisma.semanticCache.count({ where }),
+        prisma.semanticCache.aggregate({ where, _sum: { hitCount: true } }),
       ]);
 
       return {

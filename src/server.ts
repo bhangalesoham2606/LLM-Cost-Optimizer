@@ -65,15 +65,21 @@ async function bootstrap(): Promise<void> {
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
   process.on('SIGINT', () => void shutdown('SIGINT'));
 
-  // Handle uncaught errors — log and exit cleanly
+  // Handle uncaught errors — attempt graceful shutdown before exit
   process.on('uncaughtException', (err) => {
     logger.fatal({ err }, 'Uncaught exception — shutting down');
-    process.exit(1);
+    void app.close()
+      .then(() => disconnectDatabase())
+      .then(() => cacheService.disconnect())
+      .finally(() => process.exit(1));
   });
 
   process.on('unhandledRejection', (reason) => {
     logger.fatal({ reason }, 'Unhandled promise rejection — shutting down');
-    process.exit(1);
+    void app.close()
+      .then(() => disconnectDatabase())
+      .then(() => cacheService.disconnect())
+      .finally(() => process.exit(1));
   });
 }
 

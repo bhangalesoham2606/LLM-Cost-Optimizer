@@ -1,16 +1,29 @@
 /**
- * Analytics Controller
- * Updated to return the full enhanced analytics payload including savings and semantic cache stats.
+ * Analytics Controller — Tenant-isolated analytics summary, daily trends, and exports.
  */
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { analyticsService } from '../services/analytics.service';
+import { requestService } from '../services/request.service';
 import { logger } from '../utils/logger';
 
 const analyticsQuerySchema = z.object({
   userId: z.string().optional(),
   days: z.coerce.number().min(1).max(365).optional().default(30),
+  startDate: z.string().optional(),
+  endDate: z.string().optional(),
+  provider: z.string().optional(),
+  model: z.string().optional(),
 });
+
+function resolveScopedUserId(request: FastifyRequest, requestedUserId?: string): string | undefined {
+  const auth = request.authenticatedUser;
+  if (!auth) return undefined;
+  if (auth.role === 'admin' && requestedUserId) {
+    return requestedUserId;
+  }
+  return auth.id;
+}
 
 export async function analyticsController(
   request: FastifyRequest,
@@ -27,37 +40,87 @@ export async function analyticsController(
     return;
   }
 
-  const { userId, days } = parsed.data;
-  const since = new Date();
-  since.setDate(since.getDate() - (days ?? 30));
+  const scopedUserId = resolveScopedUserId(request, parsed.data.userId);
+  if (!scopedUserId) {
+    reply.code(401).send({ error: 'UNAUTHORIZED' });
+    return;
+  }
+
+  const { days, startDate, endDate, provider, model } = parsed.data;
+  const until = endDate ? new Date(endDate) : new Date();
+  const since = startDate
+    ? new Date(startDate)
+    : new Date(until.getTime() - (days ?? 30) * 86_400_000);
+
+  if (Number.isNaN(since.getTime()) || Number.isNaN(until.getTime())) {
+    reply.code(400).send({ error: 'VALIDATION_ERROR', message: 'Invalid date range' });
+    return;
+  }
 
   try {
-    const summary = await analyticsService.getSummary({ userId, since });
-    const dailyVolumeRaw = await analyticsService.getDailyVolume(days ?? 30);
-    
-    // Group daily volume by date string to build a chart
-    const volumeMap = new Map<string, { requests: number, cost: number, tokens: number }>();
-    
-    for (const req of dailyVolumeRaw) {
-      const dateStr = req.createdAt.toISOString().split('T')[0];
-      if (!volumeMap.has(dateStr)) {
-        volumeMap.set(dateStr, { requests: 0, cost: 0, tokens: 0 });
-      }
-      const day = volumeMap.get(dateStr)!;
-      day.requests++;
-      day.cost += req.cost;
-    }
-    
-    // Convert to array sorted by date
-    const dailyVolume = Array.from(volumeMap.entries())
-      .map(([date, data]) => ({ date, ...data }))
-      .sort((a, b) => a.date.localeCompare(b.date));
+    const [summary, dailyVolume] = await Promise.all([
+      analyticsService.getSummary({
+        userId: scopedUserId,
+        since,
+        until,
+        provider: provider || undefined,
+        model: model || undefined,
+      }),
+      analyticsService.getDailyVolume(days ?? 30, scopedUserId, {
+        since,
+        until,
+        provider: provider || undefined,
+        model: model || undefined,
+      }),
+    ]);
 
     reply.code(200).send({ ...summary, dailyVolume });
   } catch (err) {
     logger.error({ err }, 'Analytics query failed');
-    reply.code(500).send({ error: 'ANALYTICS_ERROR', message: 'Failed to retrieve top users' });
+    reply.code(500).send({ error: 'ANALYTICS_ERROR', message: 'Failed to retrieve analytics' });
   }
+}
+
+export async function analyticsExportController(
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<void> {
+  const parsed = analyticsQuerySchema.safeParse(request.query);
+  if (!parsed.success) {
+    reply.code(400).send({ error: 'VALIDATION_ERROR', message: 'Invalid query parameters' });
+    return;
+  }
+
+  const scopedUserId = resolveScopedUserId(request, parsed.data.userId);
+  if (!scopedUserId) {
+    reply.code(401).send({ error: 'UNAUTHORIZED' });
+    return;
+  }
+
+  const { days, startDate, endDate, provider, model } = parsed.data;
+  const until = endDate ? new Date(endDate) : new Date();
+  const since = startDate
+    ? new Date(startDate)
+    : new Date(until.getTime() - (days ?? 30) * 86_400_000);
+
+  const dailyVolume = await analyticsService.getDailyVolume(days ?? 30, scopedUserId, {
+    since,
+    until,
+    provider: provider || undefined,
+    model: model || undefined,
+  });
+
+  const header = 'date,requests,cost_usd,naive_cost_usd,savings_usd,tokens';
+  const rows = dailyVolume.map(
+    (d) => `${d.date},${d.requests},${d.cost},${d.naiveCost},${d.savings},${d.tokens}`,
+  );
+  const csv = [header, ...rows].join('\n');
+
+  reply
+    .header('Content-Type', 'text/csv; charset=utf-8')
+    .header('Content-Disposition', 'attachment; filename="llm-cost-analytics.csv"')
+    .code(200)
+    .send(csv);
 }
 
 export async function historyController(
@@ -70,7 +133,6 @@ export async function historyController(
     return;
   }
   try {
-    const { requestService } = await import('../services/request.service');
     const history = await requestService.getByUser(userId, 50);
     reply.code(200).send(history);
   } catch (err) {
@@ -80,9 +142,13 @@ export async function historyController(
 }
 
 export async function topUsersController(
-  _request: FastifyRequest,
+  request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<void> {
+  if (request.authenticatedUser?.role !== 'admin') {
+    reply.code(403).send({ error: 'FORBIDDEN', message: 'Admin role required' });
+    return;
+  }
   try {
     const topUsers = await analyticsService.getTopUsersByCost(10);
     reply.code(200).send({ topUsers });

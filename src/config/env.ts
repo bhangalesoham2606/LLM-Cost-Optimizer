@@ -8,7 +8,7 @@ import { z } from 'zod';
 const envSchema = z.object({
   // Server
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
-  PORT: z.coerce.number().default(3000),
+  PORT: z.coerce.number().int().positive().default(3000),
   HOST: z.string().default('0.0.0.0'),
 
   // Database
@@ -16,7 +16,7 @@ const envSchema = z.object({
 
   // Redis
   REDIS_URL: z.string().default('redis://localhost:6379'),
-  CACHE_TTL: z.coerce.number().default(3600),
+  CACHE_TTL: z.coerce.number().int().positive().default(3600),
 
   // AI Providers
   OPENAI_API_KEY: z.string().optional(),
@@ -32,17 +32,17 @@ const envSchema = z.object({
   // Semantic Cache
   SEMANTIC_CACHE_ENABLED: z
     .string()
-    .transform((v) => v === 'true')
-    .default('true'),
+    .default('true')
+    .transform((v) => v === 'true'),
   SEMANTIC_CACHE_THRESHOLD: z.coerce.number().min(0).max(1).default(0.85),
-  SEMANTIC_CACHE_TTL: z.coerce.number().default(86400), // 24 hours in seconds
+  SEMANTIC_CACHE_TTL: z.coerce.number().int().positive().default(86400), // 24 hours in seconds
 
   // Cost calculation — naive model for savings comparison (most expensive)
   NAIVE_COST_MODEL: z.string().default('gpt-4o'),
 
   // Rate Limiting
-  RATE_LIMIT_MAX: z.coerce.number().default(100),
-  RATE_LIMIT_WINDOW_MS: z.coerce.number().default(60_000),
+  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
+  RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
 
   // Logging
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
